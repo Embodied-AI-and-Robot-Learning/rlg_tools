@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# rlg-run -- start a project container with GPU, shared caches and the project directory mounted.
+#
+#   rlg-run [-i IMAGE] [-m SRC[:DST]]... [-e VAR=VAL]... [-w WORKDIR] [--] [command ...]
+#
+#   -i IMAGE    image to run (default: $RLG_IMAGE, else rlg/isaaclab:5.1.0-2.3.1)
+#   -m MOUNT    extra bind mount, repeatable. Relative SRC is resolved against the current directory.
+#               Typical use: mount a sibling repo over its in-image editable install, e.g.
+#               -m ../vinl_locomotion:/workspace/vinl_locomotion
+#   -e VAR=VAL  extra environment variable, repeatable (RLG_* and VINL_* variables of the host are passed on)
+#   -w DIR      working directory inside the container (default: /workspace/<current directory name>)
+# The current directory is always mounted at /workspace/<name>, so logs/, outputs/ etc. persist on the host.
+set -euo pipefail
+
+IMAGE="${RLG_IMAGE:-rlg/isaaclab:5.1.0-2.3.1}"
+PROJECT="$(basename "$PWD")"
+WORKDIR="/workspace/${PROJECT}"
+MOUNTS=("$PWD:/workspace/${PROJECT}")
+ENVS=()
+
+while getopts "i:m:e:w:" opt; do
+  case "$opt" in
+    i) IMAGE="$OPTARG" ;;
+    m) src="${OPTARG%%:*}"; dst="${OPTARG#*:}"
+       [[ "$src" = /* ]] || src="$(cd "$src" && pwd)"
+       MOUNTS+=("$src:$dst") ;;
+    e) ENVS+=("$OPTARG") ;;
+    w) WORKDIR="$OPTARG" ;;
+    *) sed -n '2,13p' "$0"; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[[ "${1:-}" == "--" ]] && shift
+
+ARGS=(--rm -it --gpus all --network host -e ACCEPT_EULA=Y -e PRIVACY_CONSENT=Y -e NVIDIA_DRIVER_CAPABILITIES=all -w "$WORKDIR")
+case "$IMAGE" in
+  *isaacsim*|*isaaclab*)   # Isaac Sim shader / kit / pip caches survive container restarts
+    C="$HOME/.cache/rlg/isaacsim"; mkdir -p "$C"/{kit,ov,pip,glcache,computecache}
+    ARGS+=(-v "$C/kit:/isaac-sim/kit/cache" -v "$C/ov:/root/.cache/ov" -v "$C/pip:/root/.cache/pip"
+           -v "$C/glcache:/root/.cache/nvidia/GLCache" -v "$C/computecache:/root/.nv/ComputeCache") ;;
+esac
+for m in "${MOUNTS[@]}"; do ARGS+=(-v "$m"); done
+for e in "${ENVS[@]:-}"; do [[ -n "$e" ]] && ARGS+=(-e "$e"); done
+while IFS='=' read -r name _; do ARGS+=(-e "$name"); done < <(env | grep -E '^(RLG|VINL)_' || true)
+
+exec docker run "${ARGS[@]}" "$IMAGE" "$@"

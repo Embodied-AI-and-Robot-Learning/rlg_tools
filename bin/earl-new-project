@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# rlg-new-project NAME [DEST_DIR]  -- create a new project skeleton from templates/project.
+# NAME becomes the python package (e.g. vinl_locomotion) and the repo directory.
+set -euo pipefail
+NAME="${1:?usage: rlg-new-project NAME [DEST_DIR]}"
+[[ "$NAME" =~ ^[a-z][a-z0-9_]*$ ]] || { echo "NAME must be a python identifier in lower case"; exit 2; }
+DEST="${2:-$PWD}/$NAME"
+SRC="$(cd "$(dirname "$0")/../templates/project" && pwd)"
+[[ -e "$DEST" ]] && { echo "$DEST exists"; exit 1; }
+cp -r "$SRC" "$DEST"
+mv "$DEST/src/__PKG__" "$DEST/src/$NAME"
+grep -rl "__PKG__" "$DEST" | xargs sed -i "s/__PKG__/$NAME/g"
+grep -rl "__TASK__" "$DEST" | xargs sed -i "s/__TASK__/$(echo "$NAME" | sed -E 's/(^|_)([a-z])/\U\2/g')/g"
+echo "created $DEST  (next: edit README.md, LICENSE holder, tasks in src/$NAME/tasks)"
