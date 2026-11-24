@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec /isaac-sim/python.sh /opt/rlg/scripts/play.py "$@"
