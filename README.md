@@ -6,7 +6,8 @@ In particular the setup of the environments to run and develop.
 Currently included:
 
 Infrastructure for our Isaac Gym / Isaac Sim / Isaac Lab projects: **generic Docker environments**,
-**launchers**, a **project template**, and small helpers used across projects. Projects live in their own repos (e.g. `vinl_locomotion`, `vinl_navigation`) and depend on this one; see `docs/ARCHITECTURE.md`.
+**launchers**,
+a **project template**, and small helpers used across projects. Projects live in their own repos (e.g. `vinl_locomotion`, `vinl_navigation`) and depend on this one; see `docs/ARCHITECTURE.md`.
 
 > Status: draft. Nothing here has been built or run (written without Docker or GPU). Static checks only: python
 > compiles, the launcher hook was applied to Isaac Lab v2.3.1's real scripts, the spec validator was exercised.
@@ -23,6 +24,66 @@ NVIDIA Container Toolkit. RTX 5070 (Blackwell): use the Isaac Sim / Isaac Lab im
 
 Build options (`--build-arg`): `ISAACSIM_VERSION`, `ISAACLAB_REF`, `WITH_ALIENGO_ASSETS=0|1` (default 1; the source
 repo has no license, set 0 if unsure), `ALIENGO_ASSETS_REF`.
+
+## Getting started
+
+### Host (once)
+```bash
+nvidia-smi                                   # driver should be 580.x for Isaac Sim 5.1 (595.x is reported to crash on Blackwell)
+docker --version
+docker run --rm --gpus all ubuntu nvidia-smi # confirms the NVIDIA Container Toolkit works
+```
+If the last command fails, install nvidia-container-toolkit, then run sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+
+### Getting nvidia isaac-lab
+log in to nvidia's registry
+```bash
+docker login nvcr.io
+# Username: $oauthtoken
+# Password: <your NGC API key>   (create it at https://ngc.nvidia.com -> Setup -> API Keys)
+```
+
+make tools runnable by putting them in the path
+```bash
+chmod +x bin/* docker/isaaclab/rlg-*          # the zip may drop executable bits
+export PATH="$PWD/bin:$PATH"
+```
+Build the images (slow: large pull plus Isaac Lab install)
+
+```bash
+make isaaclab
+docker images | grep rlg
+```
+
+Open a shell in the container
+
+```bash
+rlg-run                                       # GPU, shader caches and the current directory mounted
+```
+The first Isaac Sim start takes several minutes while it compiles shaders. The shaders are cached in ~/.cache/rlg/isaacsim, so later starts are much faster.
+
+Run a demo scene
+Headless first, to confirm the install works. Isaac Lab is at /opt/IsaacLab:
+```bash
+/isaac-sim/python.sh /opt/IsaacLab/scripts/tutorials/00_sim/create_empty.py --headless
+```
+
+Quit it with Ctrl+C.
+
+Seeing something (needs a display). Exit the container, then restart it with X11 forwarding:
+ON the HOST
+```bash
+xhost +local:docker                           # on the host
+rlg-run -e DISPLAY=$DISPLAY -m /tmp/.X11-unix:/tmp/.X11-unix
+```
+Inside the container:
+```bash
+/isaac-sim/python.sh /opt/IsaacLab/scripts/demos/quadrupeds.py
+```
+This opens a window with several quadruped robots. On a remote machine without a display, use one of Isaac Sim's streaming options instead. I haven't written those into the images.
+
+
+
 
 ## Use in a project
 ```bash
